@@ -74,6 +74,7 @@
     <Reference Include="WindowsBase" />
     <Reference Include="PresentationCore" />
     <Reference Include="PresentationFramework" />
+    <Reference Include="System.Web.Extensions" />
   </ItemGroup>
   <ItemGroup>
     <PackageReference Include="CommunityToolkit.Mvvm">
@@ -87,6 +88,9 @@
     </PackageReference>
     <PackageReference Include="NModbus">
       <Version>3.0.78</Version>
+    </PackageReference>
+    <PackageReference Include="Newtonsoft.Json">
+      <Version>13.0.3</Version>
     </PackageReference>
   </ItemGroup>
   <ItemGroup>
@@ -134,12 +138,8 @@
     <Compile Include="Services\SieversM9GrabModbusAdapter.cs" />
     <Compile Include="Services\SieversM9ModbusService.cs" />
     <Compile Include="ViewModels\SieversM9ViewModel.cs" />
-    <Compile Include="ViewModels\SieversM9ViewModel.Recipe.cs">
-      <DependentUpon>SieversM9ViewModel.cs</DependentUpon>
-    </Compile>
-    <Compile Include="ViewModels\SieversM9ViewModel.Security.cs">
-      <DependentUpon>SieversM9ViewModel.cs</DependentUpon>
-    </Compile>
+    <Compile Include="ViewModels\SieversM9ViewModel.Recipe.cs" />
+    <Compile Include="ViewModels\SieversM9ViewModel.Security.cs" />
     <Compile Include="Views\ElectronicSignatureWindow.xaml.cs">
       <DependentUpon>ElectronicSignatureWindow.xaml</DependentUpon>
       <SubType>Code</SubType>

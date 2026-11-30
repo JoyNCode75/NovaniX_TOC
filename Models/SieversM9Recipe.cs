@@ -1,94 +1,224 @@
 ﻿using System;
 using System.Collections.Generic;
-using System.Linq;
-using System.Text;
-//using System.Text.Json;
-using System.Threading.Tasks;
 using System.IO;
-using System.Web.Script.Serialization;
+using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Xml;
+using Newtonsoft.Json;
+
 
 namespace NovaniX_TOC.Models
 {
+    public sealed class RecipeDocument
+    {
+        [JsonProperty("version")]
+        public int Version { get; set; } = 1;
+
+        [JsonProperty("updatedAt")]
+        public DateTime UpdatedAt { get; set; } = DateTime.Now;
+
+        [JsonProperty("recipes")]
+        public List<ReagentRecipe> Recipes { get; set; } = new List<ReagentRecipe>();
+    }
+
     public sealed class ReagentRecipe
     {
+        [JsonProperty("recipeId")]
         public string RecipeId { get; set; } = string.Empty;
+
+        [JsonProperty("recipeName")]
         public string RecipeName { get; set; } = string.Empty;
+
+        [JsonProperty("targetReagent")]
         public string TargetReagent { get; set; } = string.Empty;
-        public string AnalyzerMethodName { get; set; } = string.Empty;
+
+        [JsonProperty("analyzerMethodName")]
+        public string AnalyzerMethodName { get; set; } = "Sievers_M9_Std";
+
+        [JsonProperty("isOnlineMode")]
         public bool IsOnlineMode { get; set; } = true;
-        public double AcidFlowRateUlMin { get; set; } = 0.5;
-        public double OxidizerFlowRateUlMin { get; set; } = 0.5;
-        public int StabilizationSeconds { get; set; } = 120;
-        public int SampleCount { get; set; } = 3;
+
+        [JsonProperty("acidFlowRateUlMin")]
+        public double AcidFlowRateUlMin { get; set; } = 1.5;
+
+        [JsonProperty("oxidizerFlowRateUlMin")]
+        public double OxidizerFlowRateUlMin { get; set; } = 3.0;
+
+        [JsonProperty("stabilizationSeconds")]
+        public int StabilizationSeconds { get; set; } = 5;
+
+        [JsonProperty("sampleCount")]
+        public int SampleCount { get; set; } = 1;
+
+        [JsonProperty("maxTocLimitPpb")]
         public double MaxTocLimitPpb { get; set; } = 500.0;
+
+        public ReagentRecipe Clone()
+        {
+            return new ReagentRecipe
+            {
+                RecipeId = RecipeId,
+                RecipeName = RecipeName,
+                TargetReagent = TargetReagent,
+                AnalyzerMethodName = AnalyzerMethodName,
+                IsOnlineMode = IsOnlineMode,
+                AcidFlowRateUlMin = AcidFlowRateUlMin,
+                OxidizerFlowRateUlMin = OxidizerFlowRateUlMin,
+                StabilizationSeconds = StabilizationSeconds,
+                SampleCount = SampleCount,
+                MaxTocLimitPpb = MaxTocLimitPpb
+            };
+        }
     }
 
     public sealed class SieversRecipeRepository
     {
-        private readonly string _filePath;
-        private readonly object _fileLock = new object();
-
-        public SieversRecipeRepository(string configDirectory = "Config")
+        private static readonly JsonSerializerSettings JsonSettings = new JsonSerializerSettings
         {
-            string baseDir = AppDomain.CurrentDomain.BaseDirectory;
-            string resolvedDir = Path.IsPathRooted(configDirectory)
-                ? configDirectory
-                : Path.Combine(baseDir, configDirectory);
+            Formatting = Formatting.Indented,
+            MissingMemberHandling = MissingMemberHandling.Ignore,
+            NullValueHandling = NullValueHandling.Include
+        };
 
-            Directory.CreateDirectory(resolvedDir);
-            _filePath = Path.Combine(resolvedDir, "TOC_Recipes.json");
+        private static readonly UTF8Encoding Utf8NoBom = new UTF8Encoding(encoderShouldEmitUTF8Identifier: false);
+
+        private readonly string _recipeFilePath;
+        private readonly SemaphoreSlim _ioLock = new SemaphoreSlim(1, 1);
+
+        public SieversRecipeRepository(string recipeFilePath = null)
+        {
+            _recipeFilePath = string.IsNullOrWhiteSpace(recipeFilePath)
+                ? Path.Combine(AppDomain.CurrentDomain.BaseDirectory, "TOC_Recipes.json")
+                : recipeFilePath;
         }
 
-        public Task<List<ReagentRecipe>> LoadOrCreateDefaultAsync()
+        public string RecipeFilePath => _recipeFilePath;
+
+        public async Task<List<ReagentRecipe>> LoadOrCreateDefaultAsync(CancellationToken cancellationToken = default)
         {
-            return Task.Run(() =>
+            await _ioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                lock (_fileLock)
+                EnsureDirectoryExists(_recipeFilePath);
+
+                if (!File.Exists(_recipeFilePath))
                 {
-                    if (!File.Exists(_filePath))
-                    {
-                        var defaults = CreateDefaultRecipes();
-                        SaveInternal(defaults);
-                        return defaults;
-                    }
-
-                    string json = File.ReadAllText(_filePath, Encoding.UTF8);
-                    if (string.IsNullOrWhiteSpace(json))
-                    {
-                        return new List<ReagentRecipe>();
-                    }
-
-                    var serializer = new JavaScriptSerializer
-                    {
-                        MaxJsonLength = int.MaxValue
-                    };
-                    var loaded = serializer.Deserialize<List<ReagentRecipe>>(json);
-                    return loaded ?? new List<ReagentRecipe>();
+                    var defaults = CreateDefaultRecipes();
+                    await SaveInternalAsync(defaults, cancellationToken).ConfigureAwait(false);
+                    return defaults;
                 }
-            });
-        }
 
-        public Task SaveAsync(IEnumerable<ReagentRecipe> recipes)
-        {
-            return Task.Run(() =>
-            {
-                lock (_fileLock)
+                string json;
+                using (var reader = new StreamReader(_recipeFilePath, Utf8NoBom))
                 {
-                    SaveInternal(recipes ?? new List<ReagentRecipe>());
+                    json = await reader.ReadToEndAsync().ConfigureAwait(false);
                 }
-            });
+
+                if (string.IsNullOrWhiteSpace(json))
+                {
+                    var defaults = CreateDefaultRecipes();
+                    await SaveInternalAsync(defaults, cancellationToken).ConfigureAwait(false);
+                    return defaults;
+                }
+
+                var loaded = DeserializeRecipes(json);
+                if (loaded == null || loaded.Count == 0)
+                {
+                    var defaults = CreateDefaultRecipes();
+                    await SaveInternalAsync(defaults, cancellationToken).ConfigureAwait(false);
+                    return defaults;
+                }
+
+                return loaded;
+            }
+            catch (JsonException)
+            {
+                var defaults = CreateDefaultRecipes();
+                await SaveInternalAsync(defaults, cancellationToken).ConfigureAwait(false);
+                return defaults;
+            }
+            finally
+            {
+                _ioLock.Release();
+            }
         }
 
-        private void SaveInternal(IEnumerable<ReagentRecipe> recipes)
+        public async Task SaveAllAsync(IEnumerable<ReagentRecipe> recipes, CancellationToken cancellationToken = default)
         {
-            var list = new List<ReagentRecipe>(recipes);
-            var serializer = new JavaScriptSerializer
+            var list = recipes != null ? new List<ReagentRecipe>(recipes) : new List<ReagentRecipe>();
+
+            await _ioLock.WaitAsync(cancellationToken).ConfigureAwait(false);
+            try
             {
-                MaxJsonLength = int.MaxValue
+                EnsureDirectoryExists(_recipeFilePath);
+                await SaveInternalAsync(list, cancellationToken).ConfigureAwait(false);
+            }
+            finally
+            {
+                _ioLock.Release();
+            }
+        }
+
+        public static string SerializeDocument(IEnumerable<ReagentRecipe> recipes)
+        {
+            var doc = new RecipeDocument
+            {
+                Version = 1,
+                UpdatedAt = DateTime.Now,
+                Recipes = recipes != null ? new List<ReagentRecipe>(recipes) : new List<ReagentRecipe>()
             };
-            string compactJson = serializer.Serialize(list);
-            string formattedJson = FormatJsonPretty(compactJson);
-            File.WriteAllText(_filePath, formattedJson, new UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+
+            return JsonConvert.SerializeObject(doc, JsonSettings);
+        }
+
+        public static List<ReagentRecipe> DeserializeRecipes(string json)
+        {
+            if (string.IsNullOrWhiteSpace(json))
+                return new List<ReagentRecipe>();
+
+            string trimmed = json.TrimStart();
+            if (trimmed.StartsWith("["))
+            {
+                var directList = JsonConvert.DeserializeObject<List<ReagentRecipe>>(json, JsonSettings);
+                return directList ?? new List<ReagentRecipe>();
+            }
+
+            var doc = JsonConvert.DeserializeObject<RecipeDocument>(json, JsonSettings);
+            if (doc != null && doc.Recipes != null)
+            {
+                return doc.Recipes;
+            }
+
+            return new List<ReagentRecipe>();
+        }
+
+        private async Task SaveInternalAsync(List<ReagentRecipe> recipes, CancellationToken cancellationToken)
+        {
+            cancellationToken.ThrowIfCancellationRequested();
+            string json = SerializeDocument(recipes);
+            string tempPath = _recipeFilePath + ".tmp";
+
+            using (var writer = new StreamWriter(tempPath, append: false, encoding: Utf8NoBom))
+            {
+                await writer.WriteAsync(json).ConfigureAwait(false);
+                await writer.FlushAsync().ConfigureAwait(false);
+            }
+
+            if (File.Exists(_recipeFilePath))
+            {
+                File.Delete(_recipeFilePath);
+            }
+            File.Move(tempPath, _recipeFilePath);
+        }
+
+        private static void EnsureDirectoryExists(string filePath)
+        {
+            string dir = Path.GetDirectoryName(filePath);
+            if (!string.IsNullOrWhiteSpace(dir) && !Directory.Exists(dir))
+            {
+                Directory.CreateDirectory(dir);
+            }
         }
 
         private static List<ReagentRecipe> CreateDefaultRecipes()
@@ -97,108 +227,31 @@ namespace NovaniX_TOC.Models
             {
                 new ReagentRecipe
                 {
-                    RecipeId = "RCP-01",
-                    RecipeName = "UPW / WFI 고순도수 측정",
-                    TargetReagent = "WFI (주사용수)",
-                    AnalyzerMethodName = "WFI_ONLINE",
+                    RecipeId = "RCP-WFI-01",
+                    RecipeName = "WFI Online Standard",
+                    TargetReagent = "WFI / Purified Water",
+                    AnalyzerMethodName = "Sievers_M9_Std",
                     IsOnlineMode = true,
-                    AcidFlowRateUlMin = 0.3,
-                    OxidizerFlowRateUlMin = 0.5,
-                    StabilizationSeconds = 180,
-                    SampleCount = 3,
+                    AcidFlowRateUlMin = 1.5,
+                    OxidizerFlowRateUlMin = 3.0,
+                    StabilizationSeconds = 5,
+                    SampleCount = 1,
                     MaxTocLimitPpb = 500.0
                 },
                 new ReagentRecipe
                 {
-                    RecipeId = "RCP-02",
-                    RecipeName = "일반 정제수 (PW) Grab 검증",
-                    TargetReagent = "Purified Water",
-                    AnalyzerMethodName = "PW_GRAB",
+                    RecipeId = "RCP-GRAB-01",
+                    RecipeName = "Grab Vial Standard",
+                    TargetReagent = "Sample Vial",
+                    AnalyzerMethodName = "Sievers_M9_Grab",
                     IsOnlineMode = false,
-                    AcidFlowRateUlMin = 1.0,
-                    OxidizerFlowRateUlMin = 1.4,
-                    StabilizationSeconds = 240,
-                    SampleCount = 4,
+                    AcidFlowRateUlMin = 1.5,
+                    OxidizerFlowRateUlMin = 3.0,
+                    StabilizationSeconds = 5,
+                    SampleCount = 1,
                     MaxTocLimitPpb = 500.0
                 }
             };
-        }
-
-        private static string FormatJsonPretty(string json)
-        {
-            if (string.IsNullOrEmpty(json))
-                return string.Empty;
-
-            var sb = new StringBuilder(json.Length * 2);
-            int indent = 0;
-            bool inQuotes = false;
-            bool escaped = false;
-
-            for (int i = 0; i < json.Length; i++)
-            {
-                char ch = json[i];
-
-                if (escaped)
-                {
-                    sb.Append(ch);
-                    escaped = false;
-                    continue;
-                }
-
-                if (ch == '\\' && inQuotes)
-                {
-                    sb.Append(ch);
-                    escaped = true;
-                    continue;
-                }
-
-                if (ch == '"')
-                {
-                    sb.Append(ch);
-                    inQuotes = !inQuotes;
-                    continue;
-                }
-
-                if (inQuotes)
-                {
-                    sb.Append(ch);
-                    continue;
-                }
-
-                switch (ch)
-                {
-                    case '{':
-                    case '[':
-                        sb.Append(ch);
-                        sb.AppendLine();
-                        indent++;
-                        sb.Append(new string(' ', indent * 2));
-                        break;
-                    case '}':
-                    case ']':
-                        sb.AppendLine();
-                        indent = Math.Max(0, indent - 1);
-                        sb.Append(new string(' ', indent * 2));
-                        sb.Append(ch);
-                        break;
-                    case ',':
-                        sb.Append(ch);
-                        sb.AppendLine();
-                        sb.Append(new string(' ', indent * 2));
-                        break;
-                    case ':':
-                        sb.Append(": ");
-                        break;
-                    default:
-                        if (!char.IsWhiteSpace(ch))
-                        {
-                            sb.Append(ch);
-                        }
-                        break;
-                }
-            }
-
-            return sb.ToString();
         }
     }
 }
