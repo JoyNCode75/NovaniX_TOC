@@ -1,0 +1,96 @@
+﻿<UserControl x:Class="NovaniX_TOC.Views.KeyboardControl"
+             xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+             xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+             Background="#1E242B"
+             Padding="8">
+    <UserControl.Resources>
+        <Style x:Key="TouchKeyButton" TargetType="Button">
+            <Setter Property="Focusable" Value="False" />
+            <Setter Property="Foreground" Value="#F3F4F6" />
+            <Setter Property="Background" Value="#2D3640" />
+            <Setter Property="BorderBrush" Value="#4B5563" />
+            <Setter Property="BorderThickness" Value="1" />
+            <Setter Property="FontSize" Value="16" />
+            <Setter Property="FontWeight" Value="SemiBold" />
+            <Setter Property="MinHeight" Value="44" />
+            <Setter Property="Margin" Value="3" />
+            <Setter Property="Cursor" Value="Hand" />
+        </Style>
+        <Style x:Key="ActionKeyButton" TargetType="Button" BasedOn="{StaticResource TouchKeyButton}">
+            <Setter Property="Background" Value="#374151" />
+            <Setter Property="Foreground" Value="#E5E7EB" />
+        </Style>
+    </UserControl.Resources>
+
+    <StackPanel>
+        <!-- 숫자 행 -->
+        <UniformGrid Rows="1" Columns="10">
+            <Button Style="{StaticResource TouchKeyButton}" Content="1" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="2" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="3" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="4" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="5" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="6" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="7" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="8" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="9" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="0" Click="OnCharKeyClick" />
+        </UniformGrid>
+
+        <!-- 상단 문자 행 -->
+        <UniformGrid Rows="1" Columns="10">
+            <Button x:Name="BtnQ" Style="{StaticResource TouchKeyButton}" Content="Q" Click="OnCharKeyClick" />
+            <Button x:Name="BtnW" Style="{StaticResource TouchKeyButton}" Content="W" Click="OnCharKeyClick" />
+            <Button x:Name="BtnE" Style="{StaticResource TouchKeyButton}" Content="E" Click="OnCharKeyClick" />
+            <Button x:Name="BtnR" Style="{StaticResource TouchKeyButton}" Content="R" Click="OnCharKeyClick" />
+            <Button x:Name="BtnT" Style="{StaticResource TouchKeyButton}" Content="T" Click="OnCharKeyClick" />
+            <Button x:Name="BtnY" Style="{StaticResource TouchKeyButton}" Content="Y" Click="OnCharKeyClick" />
+            <Button x:Name="BtnU" Style="{StaticResource TouchKeyButton}" Content="U" Click="OnCharKeyClick" />
+            <Button x:Name="BtnI" Style="{StaticResource TouchKeyButton}" Content="I" Click="OnCharKeyClick" />
+            <Button x:Name="BtnO" Style="{StaticResource TouchKeyButton}" Content="O" Click="OnCharKeyClick" />
+            <Button x:Name="BtnP" Style="{StaticResource TouchKeyButton}" Content="P" Click="OnCharKeyClick" />
+        </UniformGrid>
+
+        <!-- 중단 문자 행 -->
+        <UniformGrid Rows="1" Columns="9" Margin="18,0,18,0">
+            <Button x:Name="BtnA" Style="{StaticResource TouchKeyButton}" Content="A" Click="OnCharKeyClick" />
+            <Button x:Name="BtnS" Style="{StaticResource TouchKeyButton}" Content="S" Click="OnCharKeyClick" />
+            <Button x:Name="BtnD" Style="{StaticResource TouchKeyButton}" Content="D" Click="OnCharKeyClick" />
+            <Button x:Name="BtnF" Style="{StaticResource TouchKeyButton}" Content="F" Click="OnCharKeyClick" />
+            <Button x:Name="BtnG" Style="{StaticResource TouchKeyButton}" Content="G" Click="OnCharKeyClick" />
+            <Button x:Name="BtnH" Style="{StaticResource TouchKeyButton}" Content="H" Click="OnCharKeyClick" />
+            <Button x:Name="BtnJ" Style="{StaticResource TouchKeyButton}" Content="J" Click="OnCharKeyClick" />
+            <Button x:Name="BtnK" Style="{StaticResource TouchKeyButton}" Content="K" Click="OnCharKeyClick" />
+            <Button x:Name="BtnL" Style="{StaticResource TouchKeyButton}" Content="L" Click="OnCharKeyClick" />
+        </UniformGrid>
+
+        <!-- 하단 문자 및 기호 행 -->
+        <UniformGrid Rows="1" Columns="10">
+            <Button Style="{StaticResource ActionKeyButton}" Content="Shift" Click="OnShiftClick" />
+            <Button x:Name="BtnZ" Style="{StaticResource TouchKeyButton}" Content="Z" Click="OnCharKeyClick" />
+            <Button x:Name="BtnX" Style="{StaticResource TouchKeyButton}" Content="X" Click="OnCharKeyClick" />
+            <Button x:Name="BtnC" Style="{StaticResource TouchKeyButton}" Content="C" Click="OnCharKeyClick" />
+            <Button x:Name="BtnV" Style="{StaticResource TouchKeyButton}" Content="V" Click="OnCharKeyClick" />
+            <Button x:Name="BtnB" Style="{StaticResource TouchKeyButton}" Content="B" Click="OnCharKeyClick" />
+            <Button x:Name="BtnN" Style="{StaticResource TouchKeyButton}" Content="N" Click="OnCharKeyClick" />
+            <Button x:Name="BtnM" Style="{StaticResource TouchKeyButton}" Content="M" Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="." Click="OnCharKeyClick" />
+            <Button Style="{StaticResource TouchKeyButton}" Content="-" Click="OnCharKeyClick" />
+        </UniformGrid>
+
+        <!-- 제어 행 -->
+        <Grid Margin="0,2,0,0">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="1.2*" />
+                <ColumnDefinition Width="3*" />
+                <ColumnDefinition Width="1.2*" />
+                <ColumnDefinition Width="1.2*" />
+            </Grid.ColumnDefinitions>
+
+            <Button Grid.Column="0" Style="{StaticResource ActionKeyButton}" Content="Clear" Click="OnClearClick" />
+            <Button Grid.Column="1" Style="{StaticResource TouchKeyButton}" Content="Space" Click="OnSpaceClick" />
+            <Button Grid.Column="2" Style="{StaticResource ActionKeyButton}" Content="Back" Click="OnBackspaceClick" />
+            <Button Grid.Column="3" Style="{StaticResource ActionKeyButton}" Content="Done" Background="#2563EB" Click="OnDoneClick" />
+        </Grid>
+    </StackPanel>
+</UserControl>
