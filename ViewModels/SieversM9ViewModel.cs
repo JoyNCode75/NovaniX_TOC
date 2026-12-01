@@ -1,15 +1,16 @@
-﻿using System;
+﻿using CommunityToolkit.Mvvm.ComponentModel;
+using CommunityToolkit.Mvvm.Input;
+using NovaniX_TOC.Models;
+using NovaniX_TOC.Services;
+using System;
 using System.Collections.Generic;
 using System.Linq;
 using System.Net;
 using System.Net.Sockets;
 using System.Text;
+using System.Threading;
 using System.Threading.Tasks;
 using System.Windows;
-using CommunityToolkit.Mvvm.ComponentModel;
-using CommunityToolkit.Mvvm.Input;
-using NovaniX_TOC.Models;
-using NovaniX_TOC.Services;
 
 
 namespace NovaniX_TOC.ViewModels
@@ -18,6 +19,48 @@ namespace NovaniX_TOC.ViewModels
     {
         private readonly ISieversM9Service _service;
         private bool _suppressAutoReconnectAudit;
+
+        private async Task OnAutoReconnectedAsync(CancellationToken ct = default)
+        {
+            if (_suppressAutoReconnectAudit)
+            {
+                return;
+            }
+
+            await _logger.LogAuditAsync(
+                OperatorId,
+                "AUTO_RECONNECT",
+                "Sievers M9 connection restored automatically.",
+                ct);
+        }
+
+        private async Task ManualReconnectAsync(CancellationToken ct = default)
+        {
+            if (!TryNormalizeIPv4(IpAddress, out string normalizedIp))
+            {
+                StatusMessage = $"Invalid IPv4 address: '{IpAddress}' (Expected format: 0.0.0.0 ~ 255.255.255.255)";
+                return;
+            }
+
+            if (Port < 1 || Port > 65535)
+            {
+                StatusMessage = $"Invalid TCP port: {Port} (Expected range: 1 ~ 65535)";
+                return;
+            }
+
+            _suppressAutoReconnectAudit = true;
+            try
+            {
+                IpAddress = normalizedIp;
+                _service.AutoReconnect = AutoReconnect;
+                await _service.DisconnectAsync();
+                await _service.ConnectAsync(normalizedIp, Port);
+            }
+            finally
+            {
+                _suppressAutoReconnectAudit = false;
+            }
+        }
 
         private IAsyncRelayCommand _toggleConnectionCommand;
         public IAsyncRelayCommand ToggleConnectionCommand
@@ -217,6 +260,11 @@ namespace NovaniX_TOC.ViewModels
 
         private void OnReconnectOutcomeOccurred(bool isSuccess, int attempt, string detail)
         {
+            if (_suppressAutoReconnectAudit)
+            {
+                return;
+            }
+
             string action = isSuccess
                 ? "AUTO_RECONNECT_SUCCESS"
                 : (detail != null && detail.StartsWith("EXHAUSTED:", StringComparison.OrdinalIgnoreCase)
@@ -258,6 +306,7 @@ namespace NovaniX_TOC.ViewModels
 
         private async Task ToggleConnectionAsync()
         {
+            _suppressAutoReconnectAudit = true;
             try
             {
                 if (IsConnected)
@@ -285,6 +334,10 @@ namespace NovaniX_TOC.ViewModels
             catch (Exception ex)
             {
                 StatusMessage = $"Connection failed: {ex.Message}";
+            }
+            finally
+            {
+                _suppressAutoReconnectAudit = false;
             }
         }
 

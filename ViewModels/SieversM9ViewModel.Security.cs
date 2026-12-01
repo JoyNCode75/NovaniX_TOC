@@ -154,7 +154,7 @@ namespace NovaniX_TOC.ViewModels
                 SelectedRecipe = updated;
             }
 
-            await _recipeRepo.SaveAsync(Recipes);
+            await _recipeRepo.SaveAllAsync(Recipes);
             await _logger.AppendSignedAuditAsync(
                 OperatorId,
                 isNew ? "RECIPE_CREATE" : "RECIPE_UPDATE",
